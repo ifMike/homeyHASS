@@ -73,7 +73,8 @@ def _registry_prefix_state(
     unique_ids = [
         entity.unique_id
         for entity in entity_registry.entities.values()
-        if entity.unique_id and entity.unique_id.startswith(UNIQUE_ID_PREFIX)
+        if isinstance(entity.unique_id, str)
+        and entity.unique_id.startswith(UNIQUE_ID_PREFIX)
     ]
     device_values = [
         identifier[1]

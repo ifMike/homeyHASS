@@ -38,7 +38,11 @@ def registry_uses_hub_prefix(
     has nothing to preserve. Entity unique_ids win over device identifiers:
     flipping the scheme is what makes entities show as unavailable.
     """
-    ours = [uid for uid in unique_ids if uid and uid.startswith(UNIQUE_ID_PREFIX)]
+    ours = [
+        uid
+        for uid in unique_ids
+        if isinstance(uid, str) and uid.startswith(UNIQUE_ID_PREFIX)
+    ]
     known = [hid for hid in (homey_ids or []) if hid]
     for uid in ours:
         if unique_id_hub_prefix(uid):

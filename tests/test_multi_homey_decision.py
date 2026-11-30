@@ -131,10 +131,18 @@ def test_empty_registry_is_unknown() -> None:
     assert registry_uses_hub_prefix([]) is None
 
 
+def test_numeric_unique_ids_are_ignored() -> None:
+    """Other integrations can store a number as unique_id. That must not crash setup."""
+    uid = f"homey_hass_{DEVICE}_measure_humidity"
+    assert registry_uses_hub_prefix([12345, uid], homey_ids=[HUB]) is False
+    assert registry_uses_hub_prefix([12345, 0, None]) is None
+
+
 def test_init_preserves_existing_prefixes() -> None:
     text = _INIT_PATH.read_text(encoding="utf-8")
     assert "preserve_existing_prefixes" in text
     assert "registry_uses_hub_prefix" in text
+    assert "isinstance(entity.unique_id, str)" in text
     assert "migrated_unique_id(" in text
     assert 'async_entries(DOMAIN, include_ignore=False)' in text
 

@@ -112,6 +112,20 @@ CAPABILITY_TO_PLATFORM = {
     "thermostat_mode": "climate",
     "fan_mode": "select",
     "swing_mode": "select",
+    # Vacuum apps (for example Roborock). The vacuum entity already uses
+    # start, pause, dock, and suction. The extra booleans are switches, the
+    # cleaning flag is a binary sensor, and the enums are selects.
+    "clean_full": "switch",
+    "pause_clean": "switch",
+    "dock": "switch",
+    "cancel_and_dock": "switch",
+    "locate": "switch",
+    "spot_clean": "switch",
+    "is_cleaning": "binary_sensor",
+    "suction_power": "select",
+    "active_map": "select",
+    "clean_mode": "select",
+    "clean_room_pick": "select",
 }
 
 _GENERIC_SENSOR_CAPABILITIES = frozenset(

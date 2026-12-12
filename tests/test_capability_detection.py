@@ -90,6 +90,28 @@ def test_generic_enum_without_mapping_is_supported_when_payload_present() -> Non
     assert not is_capability_supported("vendor_lock_profile")
 
 
+def test_roborock_vacuum_capabilities_are_supported() -> None:
+    """These already become entities. Do not open a new-capability issue."""
+    for cap in (
+        "clean_full",
+        "pause_clean",
+        "dock",
+        "cancel_and_dock",
+        "locate",
+        "spot_clean",
+    ):
+        assert CAPABILITY_TO_PLATFORM[cap] == "switch"
+        assert is_capability_supported(cap)
+    assert CAPABILITY_TO_PLATFORM["is_cleaning"] == "binary_sensor"
+    assert is_capability_supported("is_cleaning")
+    for cap in ("suction_power", "active_map", "clean_mode", "clean_room_pick"):
+        assert CAPABILITY_TO_PLATFORM[cap] == "select"
+        assert is_capability_supported(cap)
+    empty_enum = {"type": "enum", "values": [], "setable": True, "getable": True}
+    assert is_capability_supported("active_map", empty_enum)
+    assert is_capability_supported("clean_room_pick", empty_enum)
+
+
 def test_windowcoverings_state_enum_is_not_generic_select() -> None:
     payload = {
         "type": "enum",

@@ -33,6 +33,27 @@ from .permissions import PermissionChecker
 _LOGGER = logging.getLogger(__name__)
 
 
+def socketio_subscription_succeeded(
+    *,
+    fetch_ok: bool,
+    manager_subscribed: bool,
+    device_count: int,
+    subscribed_count: int,
+) -> bool:
+    """Whether the Socket.IO device subscription is healthy enough to stay connected.
+
+    A hub with no devices is healthy when Homey returned that empty list and the
+    manager subscription is active. A failed read, including HTTP 401, is not:
+    marking the socket connected would stop retries and slow polling while the
+    token may be invalid.
+    """
+    if not fetch_ok:
+        return False
+    if device_count <= 0:
+        return manager_subscribed
+    return subscribed_count > 0
+
+
 class HomeyAPI:
     """Homey API client."""
 
@@ -174,8 +195,17 @@ class HomeyAPI:
 
     async def get_devices(self) -> dict[str, dict[str, Any]]:
         """Get all devices from Homey."""
+        devices, _fetch_ok = await self._fetch_devices()
+        return devices
+
+    async def _fetch_devices(self) -> tuple[dict[str, dict[str, Any]], bool]:
+        """Return devices and whether Homey answered with HTTP 200.
+
+        False means the list is missing or untrusted (network error, HTTP error,
+        or 401). Callers must not treat that empty dict as "this hub has no devices".
+        """
         if not self.session:
-            return {}
+            return {}, False
 
         # Try preferred endpoint first, then fallback
         if self.preferred_endpoint == "manager":
@@ -223,7 +253,7 @@ class HomeyAPI:
                         self._auth_failure_count = 0
                         self._last_auth_failure = None
                         self._last_polling_error_log = 0  # Reset on success
-                        return self.devices
+                        return self.devices, True
                     elif response.status == 401:
                         auth_error_count += 1
                         _LOGGER.warning(
@@ -266,7 +296,7 @@ class HomeyAPI:
                 self._auth_failure_count,
                 len(endpoints_to_try),
             )
-            return self.devices or {}
+            return self.devices or {}, False
 
         # Rate limit: log at ERROR on first occurrence, then at most every 5 min
         now = time.time()
@@ -287,7 +317,7 @@ class HomeyAPI:
                 )
         else:
             _LOGGER.debug("Polling failed (rate limited) - unable to retrieve devices")
-        return {}
+        return {}, False
 
     async def get_device(self, device_id: str) -> dict[str, Any] | None:
         """Get a specific device."""
@@ -1920,6 +1950,7 @@ class HomeyAPI:
             self.sio.on(manager_uri, manager_handler, namespace=subscription_namespace)
             _LOGGER.debug("  → Registered event listener for manager URI: %s (namespace: %s)", manager_uri, subscription_namespace)
             
+            manager_subscribed = False
             try:
                 _LOGGER.debug("  → Emitting 'subscribe' with URI as plain string: %s", manager_uri)
                 # Homey expects: emit("subscribe", uri, namespace="/api") - URI as plain string, not object!
@@ -1933,6 +1964,7 @@ class HomeyAPI:
                 # Use same client with namespace="/api" for subscriptions
                 # CRITICAL: URI must be plain string argument, not {uri: "..."}
                 await self.sio.emit("subscribe", manager_uri, callback=subscription_callback, namespace=subscription_namespace)
+                manager_subscribed = True
                 _LOGGER.debug("  → Subscribe emit sent for %s (namespace: %s)", manager_uri, subscription_namespace)
                 
                 # Wait a moment to see if callback fires
@@ -1949,10 +1981,15 @@ class HomeyAPI:
             # 1. Subscribe to each device URI: "homey:device:{deviceId}"
             # 2. Listen to events where the event name IS the URI: socket.on(uri, callback)
             # 3. Subscribe signature: emit("subscribe", uri, callback) - URI as second parameter
-            devices = await self.get_devices()
+            devices, fetch_ok = await self._fetch_devices()
+            subscribed_count = 0
+            if not fetch_ok:
+                # Do not keep the socket "connected" when the device read failed.
+                # That includes 401: retries must continue until the token works.
+                _LOGGER.debug("  → Device list could not be read; leaving Socket.IO disconnected")
+                return False
             if devices:
                 _LOGGER.debug("  → Found %d devices - subscribing to each device URI", len(devices))
-                subscribed_count = 0
                 failed_count = 0
                 sample_device_id = None
                 for idx, device_id in enumerate(devices.keys()):
@@ -2016,8 +2053,20 @@ class HomeyAPI:
                 else:
                     _LOGGER.error("  → Failed to subscribe to any individual devices")
                     return False
+            elif not manager_subscribed:
+                _LOGGER.debug("  → No devices yet and manager subscription failed")
+                return False
             else:
-                _LOGGER.debug("  → No devices available to subscribe to")
+                _LOGGER.debug(
+                    "  → No devices yet; manager subscription covers devices added later"
+                )
+
+            if not socketio_subscription_succeeded(
+                fetch_ok=fetch_ok,
+                manager_subscribed=manager_subscribed,
+                device_count=len(devices),
+                subscribed_count=subscribed_count,
+            ):
                 return False
             
             _LOGGER.debug("  → All subscriptions sent - Socket.IO ready to receive events")

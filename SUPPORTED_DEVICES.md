@@ -22,6 +22,7 @@ This document lists the capabilities and device types supported by the Homey int
 - [Text Entities](#text-entities)
 - [Homey Logic Variables](#homey-logic-variables)
 - [Homey Flows](#homey-flows)
+- [Homey Schedules](#homey-schedules)
 - [Vacuum Cleaners](#vacuum-cleaners)
 - [Battery Devices](#battery-devices)
 - [Lawn Mowers](#lawn-mowers)
@@ -275,7 +276,18 @@ Maintenance-style capabilities (`identify`, `reset`, `migrate`, etc.) are exclud
 
 Enabled Homey **Flows** (standard and advanced, when discovered) appear as Button entities under a **Homey Flows** device. Pressing the button triggers the flow.
 
-Disabled flows are skipped. Requires Homey API flow permissions.
+Disabled flows are skipped. Requires Homey API flow permissions. Grant full access when creating the API key. Homey cannot add permissions to an existing key.
+
+---
+
+## Homey Schedules
+
+Each Homey **Schedule** appears as a switch under a **Homey Schedules** device, including disabled Schedules so they can be turned on from Home Assistant.
+
+- Requires Homey firmware 13.6.0 or later
+- Requires `homey.schedule.readonly` and `homey.schedule`
+- Grant full access when creating the API key. Older keys cannot gain these permissions. Update the key under **Configure** → **Connection & Polling**. Do not remove the integration.
+- Create and edit the weekly events in the Homey app. Home Assistant only turns an existing Schedule on or off
 
 ---
 
@@ -321,7 +333,7 @@ Top-level settable numbers that are measurements stay sensors; they are not dupl
 
 ## Homey Logic Variables
 
-When Homey Logic API permissions allow (`homey.logic.readonly` / `homey.logic`):
+When Homey Logic API permissions allow (`homey.logic.readonly` / `homey.logic`). Grant full access when creating the API key. Homey cannot add permissions to an existing key.
 
 | Homey type | Home Assistant |
 |------------|----------------|

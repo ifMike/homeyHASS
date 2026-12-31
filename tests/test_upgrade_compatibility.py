@@ -130,3 +130,12 @@ def test_fresh_single_hub_with_no_entities_stays_unprefixed() -> None:
 def test_ignored_discovery_does_not_change_a_fresh_single_hub() -> None:
     """Ignored entries are not part of active_hub_count (always 1 here)."""
     assert _next_multi([], hubs=1, sticky=False) is False
+
+
+def test_schedule_switch_ids_do_not_reuse_device_entity_ids() -> None:
+    device_ids = {
+        build_entity_unique_id(HUB, DEVICE, suffix, False) for suffix in SENSOR_SUFFIXES
+    }
+    schedule_id = build_entity_unique_id(HUB, "abc", "schedule", False)
+    assert schedule_id not in device_ids
+    assert schedule_id == "homey_hass_abc_schedule"

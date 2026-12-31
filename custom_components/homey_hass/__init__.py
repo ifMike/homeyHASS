@@ -33,10 +33,15 @@ from .const import (
     DEFAULT_RECOVERY_COOLDOWN,
 )
 from .capability_tracking import STORAGE_VERSION, storage_key
-from .coordinator import HomeyDataUpdateCoordinator, HomeyLogicUpdateCoordinator
+from .coordinator import (
+    HomeyDataUpdateCoordinator,
+    HomeyLogicUpdateCoordinator,
+    HomeyScheduleUpdateCoordinator,
+)
 from .device_info import build_device_identifier, extract_device_id, extract_unique_id_primary
 from .migration import async_run_legacy_migration, build_migration_success_message, get_legacy_config_entries
 from .homey_api import HomeyAPI
+from .schedules import schedule_permission_notice
 from .multi_homey import migrated_unique_id, registry_uses_hub_prefix, should_use_multi_homey
 
 _LOGGER = logging.getLogger(__name__)
@@ -111,38 +116,44 @@ def _resolve_multi_homey(
 def _check_installation_conflict() -> None:
     """Check for conflicting installation methods and warn if detected.
     
-    This detects if there's a manual installation conflicting with HACS,
-    or vice versa, and logs a warning to help users troubleshoot.
+    This detects if there's a manual installation conflicting with the
+    Marketplace, or vice versa, and logs a warning to help users troubleshoot.
     """
     try:
         # Get the path to this integration's directory
         integration_dir = Path(__file__).parent.resolve()
-        
-        # Check for HACS metadata file (HACS creates .hacs.json in custom_components/)
+
+        # Marketplace stores installed repositories in .storage/marketplace.repositories.
+        # Older Home Assistant installs may still have the HACS marker file.
         # Path structure: config/custom_components/homey_hass/__init__.py
-        # So custom_components is parent.parent
         custom_components_dir = integration_dir.parent
-        hacs_json = custom_components_dir / ".hacs.json"
-        hacs_installed = hacs_json.exists()
-        
+        config_dir = custom_components_dir.parent
+        marketplace_installed = (
+            (config_dir / ".storage" / "marketplace.repositories").exists()
+            or (config_dir / ".storage" / "hacs.repositories").exists()
+            or (custom_components_dir / ".hacs.json").exists()
+        )
+
         # Check for git directory in custom_components (indicates manual git clone of entire repo)
         # Path: config/custom_components/.git
         git_dir = custom_components_dir / ".git"
         manual_git = git_dir.exists()
-        
+
         # Check for git directory in integration folder itself (another manual install pattern)
         integration_git = integration_dir / ".git"
         integration_has_git = integration_git.exists()
-        
-        if hacs_installed and (manual_git or integration_has_git):
+
+        if marketplace_installed and (manual_git or integration_has_git):
             _LOGGER.warning(
-                "⚠️  Installation conflict detected: You appear to have both HACS and manual installation. "
+                "Installation conflict detected: You appear to have both a Marketplace install and a manual installation. "
                 "This can cause update issues. Please remove the manual installation folder "
-                "(%s) and restart Home Assistant, then update via HACS.",
+                "(%s) and restart Home Assistant, then update from Settings > Updates.",
                 integration_dir
             )
-        elif hacs_installed:
-            _LOGGER.debug("HACS installation detected - updates should be managed via HACS")
+        elif marketplace_installed:
+            _LOGGER.debug(
+                "Marketplace installation detected - updates should be managed from Settings > Updates"
+            )
         elif manual_git or integration_has_git:
             _LOGGER.debug("Manual installation detected - updates should be done manually")
     except Exception as err:
@@ -221,6 +232,11 @@ async def async_remove_config_entry_device(
     
     if not device_id:
         _LOGGER.warning("Could not find device_id for device %s", device_entry.id)
+        return False
+
+    # Virtual devices are not Homey devices. Removing one must not rewrite the device filter.
+    if device_id in {"flows", "logic", "schedules"}:
+        _LOGGER.debug("Ignoring removal of virtual Homey device %s", device_id)
         return False
     
     # Get current device filter
@@ -433,6 +449,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except UpdateFailed as err:
         _LOGGER.debug("Logic variables unavailable during setup: %s", err)
 
+    # Schedules are optional. Older firmware and missing permissions must not
+    # stop device setup.
+    schedule_coordinator = HomeyScheduleUpdateCoordinator(
+        hass,
+        api,
+        update_interval=timedelta(seconds=poll_interval),
+    )
+    try:
+        await schedule_coordinator.async_config_entry_first_refresh()
+    except UpdateFailed as err:
+        _LOGGER.debug("Schedules unavailable during setup: %s", err)
+
+    schedule_notice_id = f"{DOMAIN}_schedule_permission_{entry.entry_id}"
+    if api.schedules_permission_missing:
+        notice_title, notice_message = schedule_permission_notice()
+        persistent_notification.async_create(
+            hass,
+            notice_message,
+            title=notice_title,
+            notification_id=schedule_notice_id,
+        )
+    else:
+        persistent_notification.async_dismiss(hass, schedule_notice_id)
+
     # Persist resolved homey_id for future migrations
     if entry.data.get("homey_id") != homey_id:
         hass.config_entries.async_update_entry(
@@ -443,6 +483,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "api": api,
         "coordinator": coordinator,
         "logic_coordinator": logic_coordinator,
+        "schedule_coordinator": schedule_coordinator,
         "zones": coordinator.zones,  # Use zones from coordinator (will be updated periodically)
         "homey_id": api.homey_id or entry.data.get("host"),
         "multi_homey": hass.data[DOMAIN].get("multi_homey_enabled", False),

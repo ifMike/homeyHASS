@@ -35,6 +35,15 @@ def _load_subscription_check():
     perm_spec.loader.exec_module(perm_mod)
     sys.modules["custom_components.homey_hass.permissions"] = perm_mod
 
+    schedules_path = _ROOT / "custom_components" / "homey_hass" / "schedules.py"
+    schedules_spec = importlib.util.spec_from_file_location(
+        "schedules_for_socketio", schedules_path
+    )
+    assert schedules_spec is not None and schedules_spec.loader is not None
+    schedules_mod = importlib.util.module_from_spec(schedules_spec)
+    schedules_spec.loader.exec_module(schedules_mod)
+    sys.modules["custom_components.homey_hass.schedules"] = schedules_mod
+
     spec = importlib.util.spec_from_file_location(
         "homey_api_under_test",
         _API_PATH,

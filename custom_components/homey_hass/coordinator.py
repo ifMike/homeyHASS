@@ -734,7 +734,8 @@ class HomeyDataUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]
         # Virtual devices that should never be removed (not real devices from Homey)
         # "flows" is a virtual device for flow buttons
         # "logic" is a virtual device for Homey Logic variables
-        virtual_devices = {"flows", "logic"}
+        # "schedules" is a virtual device for Homey Schedule switches
+        virtual_devices = {"flows", "logic", "schedules"}
         
         # Get all devices and check which ones belong to our integration
         for device_entry in device_registry.devices.values():
@@ -946,4 +947,35 @@ class HomeyLogicUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]
         except Exception as err:
             _LOGGER.debug("Logic variables update failed: %s", err)
             raise UpdateFailed(f"Error communicating with Homey logic API: {err}") from err
+
+
+class HomeyScheduleUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
+    """Class to manage fetching Homey Schedules."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        api: HomeyAPI,
+        update_interval: timedelta | None = None,
+    ) -> None:
+        """Initialize the schedule coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name="Homey Schedules",
+            update_interval=update_interval,
+        )
+        self.api = api
+
+    async def _async_update_data(self) -> dict[str, dict[str, Any]]:
+        """Fetch schedules from Homey.
+
+        A Homey without Schedules, or an API key without schedule permission,
+        returns an empty dict. That keeps device setup running.
+        """
+        try:
+            return await self.api.get_schedules()
+        except Exception as err:
+            _LOGGER.debug("Schedules update failed: %s", err)
+            return {}
 

@@ -4,16 +4,16 @@
 [![GitHub issues](https://img.shields.io/github/issues/ifMike/homeyHASS)](https://github.com/ifMike/homeyHASS/issues)
 [![GitHub stars](https://img.shields.io/github/stars/ifMike/homeyHASS)](https://github.com/ifMike/homeyHASS/stargazers)
 
-**Version**: 2.1.7 | **Last Updated**: 2026-12-12 | [Changelog](CHANGELOG.md)
+**Version**: 2.2.0 | **Last Updated**: 2026-12-31 | [Changelog](CHANGELOG.md)
 
 > ### New installation?
-> Search **Homey** in HACS and add **Homey 2.x**. **No migration steps apply.**
+> Search **Homey** in **Settings → Marketplace** and install **Homey 2.x**. **No migration steps apply.**
 >
 > ### Upgrading from 1.x?
 > Use the **guided migration assistant** in 2.1.0 — see [Migrating from 1.x](#migrating-from-1x-to-2x).
 >
 > ### Staying on 1.x for now?
-> Use the legacy HACS repo [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) (v1.2.x only). Do not update to 2.x from this repository until you are ready to migrate.
+> Add the legacy repository [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) in the Marketplace (v1.2.x only). Do not update to 2.x from this repository until you are ready to migrate.
 
 A Homey integration for Home Assistant that automatically discovers and connects all your Homey devices, making them available natively in Home Assistant.
 
@@ -25,12 +25,13 @@ A Homey integration for Home Assistant that automatically discovers and connects
 - [Features](#features)
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
-  - [Installation via HACS (Recommended)](#installation-via-hacs-recommended)
+  - [Installation via the Marketplace (Recommended)](#installation-via-the-marketplace-recommended)
   - [Manual Installation](#manual-installation)
 - [Configuration](#configuration)
 - [Usage](#usage)
-- [Legacy 1.x (HACS)](#legacy-1x-hacs)
+- [Legacy 1.x](#legacy-1x)
 - [Updating](#updating)
+  - [Update the API key](#update-the-api-key)
 - [Migrating from 1.x to 2.x](#migrating-from-1x-to-2x)
 - [Error Messages](#error-messages)
 - [Troubleshooting](#troubleshooting)
@@ -66,6 +67,7 @@ This Homey integration brings your [Homey](https://homey.app) hub into Home Assi
 
 **Homey Integration**
 - Homey Flows: trigger, enable, and disable automations (Standard and Advanced) as button entities or via service calls
+- Homey Schedules: turn weekly schedules on or off as switch entities
 - Scenes and Moods: activate directly from Home Assistant
 - Logic Variables: import as Number, Switch, and Text entities
 - Physical device buttons: exposed as Button entities for automation triggers
@@ -106,40 +108,29 @@ Create an API key in Homey before installing:
 2. Go to **Settings** → **API Keys**
 3. Click **New API Key**
 4. Give it a name (e.g., "Home Assistant")
-5. Select the necessary permissions:
-
-**Required**
-- **View devices** (`homey.device.readonly`) - Discover and read device states
-- **Control devices** (`homey.device.control`) - Control devices (on/off, brightness, etc.)
-- **View System** (`homey.system.readonly`) - Required for Socket.IO real-time updates. Without this, the integration uses polling (5–10 second updates).
-
-**Recommended**
-- **View Zones** (`homey.zone.readonly`) - Room/area organization
-- **View Flows** (`homey.flow.readonly`) - List flows
-- **Start Flows** (`homey.flow.start`) - Trigger, enable, disable flows
-- **View Moods** (`homey.mood.readonly`) - List moods
-- **Set Moods** (`homey.mood.set`) - Activate moods
-- **View Variables** (`homey.logic.readonly`) - List Logic variables
-- **Variables** (`homey.logic`) - Update Logic variables from Home Assistant
-
+5. Grant **full access to all permissions**. Homey cannot add permissions to an existing API key. A key created without a permission, or created before Schedules existed, cannot be edited later.
 6. Copy the API key (you will not be able to see it again).
 
-**Permission Impact**
+**Recommendation**: Grant full access to all permissions. That covers devices, live updates, rooms, flows, moods, Logic variables, and Homey Schedules.
 
-| Permission              | Impact if Missing                          |
-|-------------------------|--------------------------------------------|
-| `homey.device.readonly` | Integration will not work                  |
-| `homey.device.control`  | Device control disabled                    |
-| `homey.system.readonly` | Socket.IO disabled; polling only (5–10 s) |
-| `homey.zone.readonly`  | No room organization                       |
-| `homey.flow.readonly`  | Flow listing disabled                      |
-| `homey.flow.start`     | Flow control disabled                      |
-| `homey.mood.readonly`  | Mood listing disabled                      |
-| `homey.mood.set`       | Mood activation disabled                   |
-| `homey.logic.readonly` | Logic variables disabled                   |
-| `homey.logic`          | Logic updates disabled                     |
+**Existing API key**: You can update and keep the current key. Devices keep working. If Schedule switches are missing, Home Assistant shows a notice. Then [update the API key](#update-the-api-key). Do not remove the Homey integration.
 
-**Recommendation**: Grant full access to all permissions. If you later want to use Logic variables, flows, moods, or other features, you will need to create a new API key with those permissions and update the integration. Granting full access from the start avoids having to reconfigure later.
+**Permissions used by this integration**
+
+| Permission | Used for |
+|------------|----------|
+| `homey.device.readonly` | Discover and read device states |
+| `homey.device.control` | Control devices |
+| `homey.system.readonly` | Homey id and live Socket.IO updates |
+| `homey.zone.readonly` | Room organization |
+| `homey.flow.readonly` | List flows |
+| `homey.flow.start` | Trigger, enable, and disable flows |
+| `homey.mood.readonly` | List moods |
+| `homey.mood.set` | Activate moods |
+| `homey.logic.readonly` | List Logic variables |
+| `homey.logic` | Update Logic variables |
+| `homey.schedule.readonly` | List Homey Schedules |
+| `homey.schedule` | Turn Homey Schedules on or off |
 
 **Important**: Keep this API key safe. You will need it during setup.
 
@@ -147,22 +138,28 @@ Create an API key in Homey before installing:
 
 ## Installation
 
-### Installation via HACS (Recommended)
+### Installation via the Marketplace (Recommended)
 
-The integration is listed in the **official HACS default catalog** ([hacs/default PR #6696](https://github.com/hacs/default/pull/6696)). No custom repository is required for new installs.
+Home Assistant 2026.11 and later includes the **Marketplace**. It replaced HACS. This integration is listed in the Marketplace catalog, so a custom repository is not required.
 
-1. Open **HACS** → **Integrations**
-2. Click **+ Explore & download repositories** (or use the search field)
+1. Open **Settings** → **Marketplace**
+2. The first time, read the community-content notice and accept it. Installing is blocked until you do.
 3. Search for **Homey** (repository: [ifMike/homeyHASS](https://github.com/ifMike/homeyHASS))
-4. Click **Download**
-5. Restart Home Assistant
-6. Go to **Settings** → **Devices & Services** → **Add Integration** → Search for **Homey**
+4. Open the repository, select **Install**, then confirm
+5. If setup opens, enter your Homey host and API key. If it does not, go to **Settings** → **Devices & services** → **Add Integration** → **Homey**
+6. If a repair asks you to restart Home Assistant, restart
 
-**Already using a custom repository?** If you previously added `https://github.com/ifMike/homeyHASS` manually, that still works. You can remove it from **Custom repositories** now that the integration is in the default catalog — HACS will continue to track updates from the same GitHub repo.
+You do not need a GitHub account to install this catalog integration.
 
-**Updating via HACS**: HACS → Integrations → Homey Integration → **Update** (when available). **1.x users:** use [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) instead — see [Legacy 1.x (HACS)](#legacy-1x-hacs).
+**Already installed with HACS?** After you upgrade Home Assistant to 2026.11 or later, the Marketplace takes over that install. Future updates appear under **Settings** → **Updates**.
 
-**Beta/Dev releases**: Click **Redownload** and select the version (e.g., `dev`) from the dropdown.
+**If Homey is not listed:** **Settings** → **Marketplace** → **Add from link**, enter `https://github.com/ifMike/homeyHASS`, and connect GitHub if asked. Then install it from the repository page.
+
+**Updating:** **Settings** → **Updates** → install the Homey update → restart Home Assistant. **1.x users:** use [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) instead — see [Legacy 1.x](#legacy-1x).
+
+**A specific older version:** open the repository in the Marketplace, select the three dots, then **Install another version**. After an update, restore a backup if you need to go back.
+
+**Home Assistant before 2026.11:** those versions still use HACS. Search **Homey** in HACS, download it, restart, then add the integration.
 
 ### Manual Installation
 
@@ -203,7 +200,7 @@ The integration is listed in the **official HACS default catalog** ([hacs/defaul
 
 4. **Restart Home Assistant** and add the integration
 
-**Migrating from manual to HACS (same version)**: Delete the `custom_components/homey_hass` folder, restart Home Assistant, then install via HACS. Your configuration is preserved.
+**Migrating from a manual install to the Marketplace (same version)**: Delete the `custom_components/homey_hass` folder, restart Home Assistant, then install from the Marketplace. Your configuration is preserved.
 
 **Migrating from 1.x?** See [Migrating from 1.x to 2.x](#migrating-from-1x-to-2x). New installations do not need migration.
 
@@ -242,6 +239,15 @@ All Homey devices appear under **Settings** → **Devices & Services** → **Hom
 - Service calls: `homey_hass.trigger_flow`, `homey_hass.enable_flow`, `homey_hass.disable_flow`
 - Use `flow_id` or `flow_name` in service data
 
+**Homey Schedules**
+
+- Each Schedule appears as a switch under the **Homey Schedules** device
+- Turn the switch on to enable the Schedule, or off to disable it
+- Needs Homey firmware 13.6.0 or later, and an API key with **View Schedules** and **Manage Schedules**
+- If Schedule switches do not appear, [update the API key](#update-the-api-key). Devices keep working with the old key
+- Create and edit the weekly events in the Homey app. Home Assistant only turns an existing Schedule on or off
+- A Schedule added after setup appears after the integration is reloaded
+
   Example automation:
   ```yaml
   action:
@@ -253,12 +259,12 @@ All Homey devices appear under **Settings** → **Devices & Services** → **Hom
 **Logic Variables**
 
 - Number, Boolean, and String variables appear as `number`, `switch`, and `text` entities
-- Require `homey.logic.readonly` and `homey.logic` permissions
+- Require `homey.logic.readonly` and `homey.logic`
 
 **Scenes and Moods**
 
 - Activate Homey scenes and moods as Scene entities
-- Moods require `homey.mood.readonly` and `homey.mood.set` permissions
+- Moods require `homey.mood.readonly` and `homey.mood.set`
 
 **Physical Buttons**
 
@@ -266,27 +272,29 @@ All Homey devices appear under **Settings** → **Devices & Services** → **Hom
 
 ---
 
-## Legacy 1.x (HACS)
+## Legacy 1.x
 
-If you have a **working 1.x installation** (domain `homey`, folder `custom_components/homey/`) and do not want 2.x update notifications from this repository, use the dedicated legacy HACS source:
+If you have a **working 1.x installation** (domain `homey`, folder `custom_components/homey/`) and do not want 2.x update notifications from this repository, use the dedicated legacy repository:
 
 **[`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy)**
 
-That repository publishes **only 1.2.x releases**. HACS will not offer 2.0.0 or later from it.
+That repository publishes **only 1.2.x releases**. The Marketplace will not offer 2.0.0 or later from it.
 
 ### Switch from this repo to the legacy repo
 
-1. **HACS** → **Integrations** → three dots → **Custom repositories**
-2. Remove `https://github.com/ifMike/homeyHASS`
-3. Add `https://github.com/ifMike/homeyHASS-legacy` (Category: Integration)
-4. **Homey Integration** → three dots → **Redownload** → **v1.2.8** (or latest 1.2.x)
+1. **Settings** → **Marketplace** → **Add from link**
+2. Enter `https://github.com/ifMike/homeyHASS-legacy` and connect GitHub if asked
+3. Open that repository, select the three dots, then **Install another version**
+4. Choose **v1.2.8** or the latest 1.2.x release
 5. Restart Home Assistant
 
 Your config entry, entities, and `homey.*` automations are unchanged.
 
-If you already see a **2.x update notification**, use **Skip update** on the HACS update entity until you switch repositories.
+If you already see a **2.x update** under **Settings** → **Updates**, skip that update until you have switched repositories.
 
-When you are ready for 2.x, follow [Migrating from 1.x to 2.x](#migrating-from-1x-to-2x). Install from the default HACS catalog (search **Homey**) or this repository.
+When you are ready for 2.x, follow [Migrating from 1.x to 2.x](#migrating-from-1x-to-2x). Install from the Marketplace catalog (search **Homey**) or from this repository.
+
+**Home Assistant before 2026.11:** add the legacy repository in HACS under **Custom repositories**, then redownload the 1.2.x release.
 
 ---
 
@@ -296,34 +304,41 @@ When you are ready for 2.x, follow [Migrating from 1.x to 2.x](#migrating-from-1
 
 | If you are… | What to do |
 |-------------|------------|
-| A **new user** | Install **2.1.0** normally via HACS. No migration steps. |
-| On **2.0.x** already | HACS → **Update** to **2.1.0** → restart. No migration steps. |
+| A **new user** | Install the current version from the Marketplace. No migration steps. |
+| On **2.0.x** or **2.1.x** already | **Settings** → **Updates** → install the Homey update → restart. No migration steps. |
 | On **1.x** and **ready to migrate** | Follow [Migrating from 1.x](#migrating-from-1x-to-2x) **before** updating. |
-| On **1.x** and **not ready** | Use HACS repo **[`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy)**. Do **not** install 2.x from this repository. |
+| On **1.x** and **not ready** | Use **[`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy)**. Do **not** install 2.x from this repository. |
 
 Updating from 1.x to 2.x **without** migrating breaks your integration (unavailable entities, failed config entry, broken `homey.*` automations).
 
-### Via HACS (2.0.x → 2.1.0)
+### Via the Marketplace (already on 2.0.x or 2.1.x)
 
-1. HACS → Integrations → Homey → **Update**
-2. Restart Home Assistant
+1. **Settings** → **Updates**
+2. Install the Homey update
+3. Restart Home Assistant
 
 No config migration required.
 
-### Via HACS (1.x → 2.1.0)
+### Update the API key
+
+You can skip this. The update still works with the current key, and devices keep working. If Schedule switches do not appear, Home Assistant shows a notice. Then update the key. The current Homey install stays in place.
+
+1. In Homey, go to **Settings** → **API Keys** → **New API Key** and grant **full access to all permissions**
+2. In Home Assistant, open **Settings** → **Devices & services** → **Homey** → **Configure** → **Connection & Polling**
+3. Paste the new key in **API Key**. Leave that field blank to keep the current key
+4. Save
+
+The integration checks the new key first. If the key is wrong, the old key stays in use. Devices, entity names, and automations are unchanged. Do not remove the Homey integration to change the key.
+
+### Via the Marketplace (1.x → 2.x)
 
 Only when you are ready to migrate — see [Migrating from 1.x](#migrating-from-1x-to-2x):
 
 1. Create a Home Assistant **backup**
-2. Install **2.1.0** (keep your existing **Homey 1.x** entry until migration completes)
-3. Restart Home Assistant
+2. Install the current 2.x version from the Marketplace (keep your existing **Homey 1.x** entry until migration completes)
+3. Restart Home Assistant if a repair asks you to
 4. **Add integration → Homey 2.x → Migrate from Homey 1.x**
 5. Complete post-migration steps (automations, delete old folder)
-
-### Via HACS (already on 2.0.x / 2.1.x)
-
-1. HACS → Integrations → Homey → **Update**
-2. Restart Home Assistant
 
 ### Manual
 
@@ -344,9 +359,9 @@ Only when you are ready to migrate — see [Migrating from 1.x](#migrating-from-
 
 ## Migrating from 1.x to 2.x
 
-**Applies only if you have an existing Homey 1.x integration** (domain `homey`, folder `custom_components/homey/`). **New installations skip this entirely** — add Homey via HACS and enter your host and API key.
+**Applies only if you have an existing Homey 1.x integration** (domain `homey`, folder `custom_components/homey/`). **New installations skip this entirely** — install Homey from the Marketplace and enter your host and API key.
 
-Version 2.0.0+ uses domain `homey_hass` (required for the [official HACS catalog](https://github.com/hacs/default/pull/6696)). The display name in Home Assistant is still **Homey**, but services change from `homey.*` to `homey_hass.*`.
+Version 2.0.0+ uses domain `homey_hass` (required for the [Marketplace catalog](https://github.com/hacs/default/pull/6696)). The display name in Home Assistant is still **Homey**, but services change from `homey.*` to `homey_hass.*`.
 
 ### Before you start
 
@@ -357,7 +372,7 @@ Version 2.0.0+ uses domain `homey_hass` (required for the [official HACS catalog
 ### Guided migration (recommended — 2.1.0+)
 
 1. **Install 2.x alongside 1.x**
-   - HACS → Integrations → Homey → Update to **2.1.0**, **or** copy `custom_components/homey_hass/` manually
+   - **Settings** → **Marketplace** → search **Homey** → **Install**, **or** copy `custom_components/homey_hass/` manually
    - Keep `custom_components/homey/` and your existing **Homey** config entry for now
 2. **Restart Home Assistant**
 3. **Settings → Devices & services → Add integration → Homey 2.x**
@@ -466,7 +481,7 @@ This section explains common setup errors and how to resolve them. Use your brow
 **Solutions**
 
 1. Create a new API key in Homey: **Settings** → **API Keys** → **New API Key**
-2. Grant at least: Devices (read), Flows (read), System (read)
+2. Grant **full access to all permissions**. Homey cannot add permissions to an existing key
 3. Copy the full key and paste it into the setup form
 4. If you have Pro 2019 or older, this integration is not supported; upgrade to Pro 2023+ for API support
 
@@ -548,7 +563,7 @@ This section explains common setup errors and how to resolve them. Use your brow
 
 **Solutions**
 
-1. Create a new API key in Homey with **System** → **View System** enabled
+1. Create a new API key in Homey with **full access to all permissions**. Homey cannot add permissions to an existing key
 2. Update the integration configuration with the new key
 3. Restart Home Assistant or reload the integration
 4. Check logs for "Socket.IO real-time updates enabled" to confirm success
@@ -633,6 +648,10 @@ See [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) for a full list of supported de
 
 - Requires `homey.zone.readonly` permission. Without it, devices work but are not organized by rooms.
 
+**API key permissions**
+
+- Homey cannot add permissions to an existing key. [Update the API key](#update-the-api-key) without removing the integration.
+
 **Config Flow Window Size**
 
 - Device selection dialog has a fixed size. Use browser search (Ctrl+F / Cmd+F) to find devices.
@@ -650,6 +669,7 @@ See [SUPPORTED_DEVICES.md](SUPPORTED_DEVICES.md) for a full list of supported de
 ```
 custom_components/homey_hass/
 ├── __init__.py
+├── api_key_update.py
 ├── binary_sensor.py
 ├── button.py
 ├── climate.py
@@ -666,6 +686,7 @@ custom_components/homey_hass/
 ├── media_player.py
 ├── number.py
 ├── permissions.py
+├── schedules.py
 ├── scene.py
 ├── select.py
 ├── sensor.py

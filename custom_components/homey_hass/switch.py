@@ -11,7 +11,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CAPABILITY_TO_PLATFORM, CONF_USE_CAPABILITY_TITLES, DOMAIN
-from .coordinator import HomeyDataUpdateCoordinator, HomeyLogicUpdateCoordinator
+from .coordinator import (
+    HomeyDataUpdateCoordinator,
+    HomeyLogicUpdateCoordinator,
+    HomeyScheduleUpdateCoordinator,
+)
+from .schedules import schedule_display_name, schedule_is_enabled
 from .device_info import (
     build_entity_unique_id,
     get_capability_label,
@@ -31,6 +36,9 @@ async def async_setup_entry(
     """Set up Homey switches from a config entry."""
     coordinator: HomeyDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
     logic_coordinator: HomeyLogicUpdateCoordinator | None = hass.data[DOMAIN][entry.entry_id].get("logic_coordinator")
+    schedule_coordinator: HomeyScheduleUpdateCoordinator | None = hass.data[DOMAIN][entry.entry_id].get(
+        "schedule_coordinator"
+    )
     api = hass.data[DOMAIN][entry.entry_id]["api"]
     zones = hass.data[DOMAIN][entry.entry_id].get("zones", {})
     multi_homey = hass.data[DOMAIN][entry.entry_id].get("multi_homey", False)
@@ -237,6 +245,25 @@ async def async_setup_entry(
                     )
                 )
 
+    # Add Homey Schedules. Disabled schedules are included so they can be turned on.
+    if schedule_coordinator:
+        schedules = (
+            schedule_coordinator.data
+            if schedule_coordinator.data is not None
+            else await api.get_schedules()
+        )
+        for schedule_id, schedule in schedules.items():
+            entities.append(
+                HomeyScheduleSwitch(
+                    schedule_coordinator,
+                    schedule_id,
+                    schedule,
+                    api,
+                    homey_id,
+                    multi_homey,
+                )
+            )
+
     async_add_entities(entities)
 
 
@@ -404,3 +431,93 @@ class HomeyLogicSwitch(CoordinatorEntity, SwitchEntity):
             await self.coordinator.async_request_refresh()
         else:
             _LOGGER.error("Failed to set logic variable %s to False", self._variable_id)
+
+
+class HomeyScheduleSwitch(CoordinatorEntity, SwitchEntity):
+    """Representation of a Homey Schedule as a Home Assistant switch."""
+
+    def __init__(
+        self,
+        coordinator: HomeyScheduleUpdateCoordinator,
+        schedule_id: str,
+        schedule: dict[str, Any],
+        api,
+        homey_id: str | None = None,
+        multi_homey: bool = False,
+    ) -> None:
+        """Initialize the schedule switch."""
+        super().__init__(coordinator)
+        self._schedule_id = schedule_id
+        self._schedule = schedule
+        self._api = api
+        self._homey_id = homey_id
+        self._multi_homey = multi_homey
+        self._attr_name = schedule_display_name(schedule)
+        self._attr_unique_id = build_entity_unique_id(
+            homey_id, schedule_id, "schedule", multi_homey
+        )
+        self._attr_icon = "mdi:calendar-clock"
+
+        schedules_identifier = (
+            f"{homey_id}:schedules" if (multi_homey and homey_id) else "schedules"
+        )
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, schedules_identifier)},
+            "name": "Homey Schedules",
+            "manufacturer": "Athom",
+            "model": "Homey",
+        }
+
+    def _current_schedule(self) -> dict[str, Any] | None:
+        """Return the latest schedule data from the coordinator."""
+        schedules = self.coordinator.data or {}
+        schedule = schedules.get(self._schedule_id)
+        if isinstance(schedule, dict):
+            return schedule
+        return self._schedule
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return true if the schedule is enabled."""
+        schedule = self._current_schedule()
+        if schedule is None:
+            return None
+        return schedule_is_enabled(schedule)
+
+    @property
+    def available(self) -> bool:
+        """Return if the schedule still exists on Homey."""
+        schedules = self.coordinator.data
+        if schedules is None:
+            return self._schedule is not None
+        return self._schedule_id in schedules
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return schedule details that help automations."""
+        schedule = self._current_schedule() or {}
+        events = schedule.get("events")
+        target = schedule.get("target")
+        attributes: dict[str, Any] = {
+            "schedule_id": self._schedule_id,
+            "event_count": len(events) if isinstance(events, list) else 0,
+        }
+        if isinstance(target, dict) and isinstance(target.get("type"), str):
+            attributes["target_type"] = target["type"]
+        return attributes
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable the Homey Schedule."""
+        success = await self._api.set_schedule_enabled(self._schedule_id, True)
+        if success:
+            await self.coordinator.async_request_refresh()
+        else:
+            _LOGGER.error("Failed to enable Homey schedule %s", self._attr_name)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable the Homey Schedule."""
+        success = await self._api.set_schedule_enabled(self._schedule_id, False)
+        if success:
+            await self.coordinator.async_request_refresh()
+        else:
+            _LOGGER.error("Failed to disable Homey schedule %s", self._attr_name)

@@ -38,6 +38,10 @@ class PermissionChecker:
             "read": "homey.logic.readonly",
             "write": "homey.logic",
         },
+        "schedules": {
+            "read": "homey.schedule.readonly",
+            "write": "homey.schedule",
+        },
     }
     
     @staticmethod
@@ -62,7 +66,8 @@ class PermissionChecker:
             permission = PermissionChecker.PERMISSIONS.get(feature, {}).get(permission_type, f"{feature}:{permission_type}")
             _LOGGER.warning(
                 "Authentication failed (401) for %s%s. Your API key may be missing the '%s' permission. "
-                "Go to Homey Settings → API Keys to update permissions.",
+                "Homey cannot add permissions to an existing key. Create a new API key with full access "
+                "in Homey Settings → API Keys, then update the key in the integration options.",
                 feature,
                 f" ({operation})" if operation else "",
                 permission,
@@ -72,10 +77,10 @@ class PermissionChecker:
             permission = PermissionChecker.PERMISSIONS.get(feature, {}).get(permission_type, f"{feature}:{permission_type}")
             _LOGGER.warning(
                 "Access forbidden (403) for %s%s. Your API key is missing the '%s' permission. "
-                "Go to Homey Settings → API Keys to enable '%s' permission.",
+                "Homey cannot add permissions to an existing key. Create a new API key with full access "
+                "in Homey Settings → API Keys, then update the key in the integration options.",
                 feature,
                 f" ({operation})" if operation else "",
-                permission,
                 permission,
             )
             return True
@@ -93,9 +98,9 @@ class PermissionChecker:
         permission = PermissionChecker.PERMISSIONS.get(feature, {}).get(permission_type, f"{feature}:{permission_type}")
         _LOGGER.warning(
             "%s feature is disabled: Missing '%s' permission. %s "
-            "To enable this feature, go to Homey Settings → API Keys and enable '%s' permission.",
+            "Homey cannot add permissions to an existing key. Create a new API key with full access "
+            "in Homey Settings → API Keys, then update the key in the integration options.",
             feature.title(),
             permission,
             impact,
-            permission,
         )

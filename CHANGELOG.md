@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-12-31
+
+### Added
+- **Homey Schedules**: Each Schedule appears as a switch under a **Homey Schedules** device, including disabled Schedules so they can be turned on from Home Assistant. Turning a switch on or off enables or disables that Schedule in Homey. Create and edit the weekly events in the Homey app. Needs Homey firmware 13.6.0 or later. A Homey without Schedules, or an API key without schedule permission, keeps devices working as before.
+
+### Changed
+- **Marketplace**: Install, update, and legacy 1.x instructions now use the Home Assistant Marketplace and **Settings** → **Updates**. Home Assistant before 2026.11 still uses HACS.
+- **API key**: Setup and docs now recommend full access to all permissions. Homey cannot add permissions to an existing key. A new key can be pasted under **Configure** → **Connection & Polling** without removing the integration. The new key is checked before it replaces the old one.
+- **Home Assistant 2026.12**: Light control uses the plain action field names, so it keeps working where the old light attribute imports are deprecated.
+
+### Fixed
+- **Virtual devices and the device filter**: Removing the Flows, Logic, or Schedules device no longer rewrites which Homey devices are imported.
+- **Permission messages**: Logs now tell you to create a new API key with full access, because Homey cannot add permissions to an existing key.
+
+### Permissions
+- Grant **full access to all permissions** when creating the API key.
+- Homey Schedules need `homey.schedule.readonly` and `homey.schedule`. Older keys do not include these permissions. Devices keep working with the old key. Home Assistant shows a notice until the key is updated in **Configure**.
+
 ## [2.1.7] - 2026-12-12
 
 ### Fixed
@@ -105,7 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Discovery hostname resolution**: Safer handling of resolved IP addresses during setup when Homey hostnames are resolved via `getaddrinfo`.
 
 ### Documentation
-- **Legacy 1.x HACS repository**: Users staying on domain `homey` should use [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) in HACS to receive **only 1.2.x update notifications** (not 2.x from this repository). See [Legacy 1.x (HACS)](https://github.com/ifMike/homeyHASS#legacy-1x-hacs) in the README.
+- **Legacy 1.x HACS repository**: Users staying on domain `homey` should use [`ifMike/homeyHASS-legacy`](https://github.com/ifMike/homeyHASS-legacy) in HACS to receive **only 1.2.x update notifications** (not 2.x from this repository). See [Legacy 1.x](https://github.com/ifMike/homeyHASS#legacy-1x) in the README.
 - **HACS default catalog**: Listed in the official HACS default repository ([PR #6696](https://github.com/hacs/default/pull/6696)). New users can search **Homey** in HACS without a custom repository.
 
 ## [2.0.0] - 2026-06-19

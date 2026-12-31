@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Connect to Homey",
-        "description": "**What you need to do:**\nEnter your Homey IP address or hostname (e.g. homey.local or 192.168.1.x) and create an API key in the Homey app.\n\n**Required permissions:**\nCreate a new API key in Homey app → Settings → API Keys. Grant at least: Devices (read), Flows (read), System (read). For real-time updates, also enable System → View System (`homey.system.readonly`).\n\n**Limitations:**\nRequires Homey Pro 2023 or later. Homey Pro 2019 and older do not support API Keys and cannot be used with this integration.",
+        "description": "**What you need to do:**\nEnter your Homey IP address or hostname (e.g. homey.local or 192.168.1.x) and create an API key in the Homey app.\n\n**API key:**\nCreate a new API key in Homey app → Settings → API Keys. Grant full access to all permissions. Homey cannot add permissions to an existing key.\n\n**Limitations:**\nRequires Homey Pro 2023 or later. Homey Pro 2019 and older do not support API Keys and cannot be used with this integration.",
         "data": {
           "host": "Homey IP Address or Hostname",
           "token": "API Key"
@@ -12,7 +12,7 @@
       },
       "dhcp_confirm": {
         "title": "Homey Found",
-        "description": "**What you need to do:**\nVerify or edit the host (use IPv4 if hostname fails), then enter your API key from the Homey app.\n\n**Required permissions:**\nCreate an API key in Homey app → Settings → API Keys. Grant at least: Devices (read), Flows (read), System (read). For real-time updates, also enable System → View System.\n\n**Limitations:**\nRequires Homey Pro 2023 or later. Pro 2019 and older do not support API Keys.",
+        "description": "**What you need to do:**\nVerify or edit the host (use IPv4 if hostname fails), then enter your API key from the Homey app.\n\n**API key:**\nCreate a new API key in Homey app → Settings → API Keys. Grant full access to all permissions. Homey cannot add permissions to an existing key.\n\n**Limitations:**\nRequires Homey Pro 2023 or later. Pro 2019 and older do not support API Keys.",
         "data": {
           "host": "Homey IP Address or Hostname",
           "token": "API Key"
@@ -20,7 +20,7 @@
       },
       "reauth_confirm": {
         "title": "Reauthenticate Homey",
-        "description": "**What you need to do:**\nCreate a new API key in the Homey app and enter it below.\n\n**Required permissions:**\nHomey app → Settings → API Keys → Create new key. Grant at least: Devices (read), Flows (read), System (read).",
+        "description": "**What you need to do:**\nCreate a new API key in the Homey app and enter it below.\n\n**API key:**\nHomey app → Settings → API Keys → Create new key. Grant full access to all permissions. Homey cannot add permissions to an existing key.",
         "data": {
           "host": "Homey IP Address or Hostname",
           "token": "API Key"
@@ -61,7 +61,7 @@
     },
     "error": {
       "cannot_connect": "Unable to connect to Homey.\n\n**Possible causes:**\n- Wrong IP address or hostname\n- Homey is powered off or unreachable on your network\n- Firewall blocking connections\n- Homey Pro 2019 or older (no Local API – this integration requires Pro 2023 or later)\n\n**Solutions:**\n1. Verify the IP in Homey app or router\n2. Ensure Homey and Home Assistant are on the same network\n3. Try pinging the IP from your Home Assistant host\n4. If using Pro 2019 or older, upgrade to Pro 2023+ for API support",
-      "invalid_auth": "Authentication failed.\n\n**Possible causes:**\n- Invalid or expired API key\n- API key missing required permissions\n- Homey Pro 2019 or older (no API Keys feature – requires Pro 2023 or later)\n\n**Solutions:**\n1. In Homey app: Settings → API Keys → Create new key\n2. Grant at least: Devices (read), Flows (read), System (read)\n3. Copy the key and paste it here\n4. If you have Pro 2019 or older, this integration is not supported",
+      "invalid_auth": "Authentication failed.\n\n**Possible causes:**\n- Invalid or expired API key\n- API key missing required permissions\n- Homey Pro 2019 or older (no API Keys feature – requires Pro 2023 or later)\n\n**Solutions:**\n1. In Homey app: Settings → API Keys → Create new key\n2. Grant full access to all permissions. Homey cannot add permissions to an existing key\n3. Copy the key and paste it here\n4. If you have Pro 2019 or older, this integration is not supported",
       "cannot_fetch_devices": "Unable to fetch devices from Homey. The connection was successful but device list could not be retrieved. Proceeding with all devices.",
       "unknown": "An unexpected error occurred. Check the logs for details."
     },
@@ -86,7 +86,7 @@
       },
       "settings": {
         "title": "Connection & Polling",
-        "description": "Update Homey connection settings and fallback polling. Leave API key blank to keep the current one. Polling is only used when Socket.IO is not working. For Socket.IO real-time updates, create a new API key with **System → View System** (`homey.system.readonly`).\n\nEditable text inputs: When enabled, settable string capabilities without predefined options will appear as editable text fields. This disables the read-only sensors below to avoid duplicates.\n\nRead-only strings (default on): When enabled, string capabilities are shown as read-only sensors (useful for status/notification fields). This is ignored if editable text inputs are enabled.",
+        "description": "Leave API key blank to keep the current one. To use a new key, paste it here. The current Homey install stays in place. Homey cannot add permissions to an existing key, so create a new key with full access when Schedule switches or other features are missing.\n\nEditable text inputs: When enabled, settable string capabilities without predefined options will appear as editable text fields. This disables the read-only sensors below to avoid duplicates.\n\nRead-only strings (default on): When enabled, string capabilities are shown as read-only sensors (useful for status/notification fields). This is ignored if editable text inputs are enabled.",
         "data": {
           "host": "Homey IP Address or Hostname",
           "token": "API Key (leave blank to keep current)",

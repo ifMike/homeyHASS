@@ -42,6 +42,7 @@ from .const import (
     DEFAULT_USE_CAPABILITY_TITLES,
     DOMAIN,
 )
+from .api_key_update import resolve_api_key_update
 from .device_info import get_device_type
 from .migration import (
     LegacyMigrationResult,
@@ -81,7 +82,7 @@ CONFIG_FLOW_ERROR_MESSAGES = {
         "• Homey Pro 2019 or older (no API Keys – requires Pro 2023+)\n\n"
         "**Solutions:**\n"
         "1. Homey app → Settings → API Keys → Create new key\n"
-        "2. Grant: Devices (read), Flows (read), System (read)\n"
+        "2. Grant full access to all permissions. Homey cannot add permissions to an existing key\n"
         "3. Copy the key and paste it here\n"
         "4. Pro 2019 or older is not supported"
     ),
@@ -99,6 +100,55 @@ CONFIG_FLOW_ERROR_MESSAGES = {
         "4. Pro 2019 or older is not supported"
     ),
 }
+
+
+async def _async_validate_host_token(
+    host: str, token: str
+) -> tuple[bool, str | None, str | None]:
+    """Validate Homey host and token. Returns (valid, working_endpoint, error_key)."""
+    use_https = host.startswith("https://")
+    timeout = aiohttp.ClientTimeout(total=10)
+    if use_https:
+        ssl_context = ssl.create_default_context()
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+        connector = aiohttp.TCPConnector(ssl=ssl_context)
+    else:
+        connector = aiohttp.TCPConnector(ssl=False)
+
+    endpoints_to_try = [
+        "/api/manager/system/info",
+        "/api/manager/system/info/",
+        "/api/manager/system",
+        "/api/manager/system/",
+        "/api/v1/manager/system/info",
+        "/api/v1/manager/system/info/",
+        "/api/v1/manager/system",
+        "/api/v1/manager/system/",
+        "/api/v1/system/info",
+        "/api/v1/system/info/",
+        "/api/v1/system",
+        "/api/v1/system/",
+    ]
+
+    async with aiohttp.ClientSession(
+        connector=connector,
+        timeout=timeout,
+        headers={"Authorization": f"Bearer {token}"},
+    ) as session:
+        for endpoint in endpoints_to_try:
+            try:
+                async with session.get(f"{host}{endpoint}") as response:
+                    if response.status == 200:
+                        working_endpoint = (
+                            "manager" if "/api/manager" in endpoint else "v1"
+                        )
+                        return True, working_endpoint, None
+                    if response.status == 401:
+                        return False, None, "invalid_auth"
+            except Exception:
+                continue
+    return False, None, "cannot_connect"
 
 # Hardcoded English fallbacks for migration steps when strings.json / translations
 # are missing or menu labels fail to load in custom integrations.
@@ -1556,49 +1606,7 @@ class HomeyConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ignore
         self, host: str, token: str
     ) -> tuple[bool, str | None, str | None]:
         """Validate Homey host and token. Returns (valid, working_endpoint, error_key)."""
-        use_https = host.startswith("https://")
-        timeout = aiohttp.ClientTimeout(total=10)
-        if use_https:
-            ssl_context = ssl.create_default_context()
-            ssl_context.check_hostname = False
-            ssl_context.verify_mode = ssl.CERT_NONE
-            connector = aiohttp.TCPConnector(ssl=ssl_context)
-        else:
-            connector = aiohttp.TCPConnector(ssl=False)
-
-        endpoints_to_try = [
-            "/api/manager/system/info",
-            "/api/manager/system/info/",
-            "/api/manager/system",
-            "/api/manager/system/",
-            "/api/v1/manager/system/info",
-            "/api/v1/manager/system/info/",
-            "/api/v1/manager/system",
-            "/api/v1/manager/system/",
-            "/api/v1/system/info",
-            "/api/v1/system/info/",
-            "/api/v1/system",
-            "/api/v1/system/",
-        ]
-
-        async with aiohttp.ClientSession(
-            connector=connector,
-            timeout=timeout,
-            headers={"Authorization": f"Bearer {token}"},
-        ) as session:
-            for endpoint in endpoints_to_try:
-                try:
-                    async with session.get(f"{host}{endpoint}") as response:
-                        if response.status == 200:
-                            working_endpoint = (
-                                "manager" if "/api/manager" in endpoint else "v1"
-                            )
-                            return True, working_endpoint, None
-                        if response.status == 401:
-                            return False, None, "invalid_auth"
-                except Exception:
-                    continue
-        return False, None, "cannot_connect"
+        return await _async_validate_host_token(host, token)
 
 
 class HomeyOptionsFlowHandlerLegacy(config_entries.OptionsFlow):
@@ -2121,6 +2129,7 @@ class HomeyOptionsFlowHandler(config_entries.OptionsFlow):
         expose_text_label = "Expose string capabilities as editable text inputs (exclusive)"
         expose_readonly_strings_label = "Expose string capabilities as read-only sensors (default)"
         use_titles_label = "Use Homey capability titles for entity names"
+        errors: dict[str, str] = {}
         if user_input is not None:
             def _get(label_key: str, config_key: str, default: Any) -> Any:
                 if label_key in user_input:
@@ -2163,34 +2172,58 @@ class HomeyOptionsFlowHandler(config_entries.OptionsFlow):
             if not host.startswith(("http://", "https://")):
                 host = f"http://{host}"
 
-            new_data = {
-                **self._entry.data,
-                CONF_HOST: host,
-                CONF_INVERT_LIGHT_TEMPERATURE: invert_temp,
-                CONF_EXPOSE_SETTABLE_TEXT: expose_text,
-                CONF_EXPOSE_READONLY_STRINGS: expose_readonly_strings,
-            }
-            if existing_use_titles is not None or use_titles:
-                new_data[CONF_USE_CAPABILITY_TITLES] = use_titles
-            if token:
-                new_data[CONF_TOKEN] = token
+            current_host = str(self._entry.data.get(CONF_HOST, "")).rstrip("/")
+            if current_host and not current_host.startswith(("http://", "https://")):
+                current_host = f"http://{current_host}"
+            current_token = str(self._entry.data.get(CONF_TOKEN, ""))
+            token_to_check = token or current_token
+            working_endpoint = self._entry.data.get("working_endpoint")
+            if token or host != current_host:
+                valid, checked_endpoint, error_key = await _async_validate_host_token(
+                    host, str(token_to_check)
+                )
+                _kept_token, accepted = resolve_api_key_update(
+                    current_token, token, valid if token else True
+                )
+                if not accepted or not valid:
+                    errors["base"] = CONFIG_FLOW_ERROR_MESSAGES.get(
+                        error_key or "invalid_auth",
+                        error_key or "invalid_auth",
+                    )
+                elif checked_endpoint:
+                    working_endpoint = checked_endpoint
 
-            new_options = {
-                **self._entry.options,
-                CONF_POLL_INTERVAL: poll_interval,
-                CONF_RECOVERY_COOLDOWN: recovery_cooldown,
-                CONF_INVERT_LIGHT_TEMPERATURE: invert_temp,
-                CONF_EXPOSE_SETTABLE_TEXT: expose_text,
-                CONF_EXPOSE_READONLY_STRINGS: expose_readonly_strings,
-            }
-            if existing_use_titles is not None or use_titles:
-                new_options[CONF_USE_CAPABILITY_TITLES] = use_titles
+            if not errors:
+                new_data = {
+                    **self._entry.data,
+                    CONF_HOST: host,
+                    CONF_INVERT_LIGHT_TEMPERATURE: invert_temp,
+                    CONF_EXPOSE_SETTABLE_TEXT: expose_text,
+                    CONF_EXPOSE_READONLY_STRINGS: expose_readonly_strings,
+                }
+                if existing_use_titles is not None or use_titles:
+                    new_data[CONF_USE_CAPABILITY_TITLES] = use_titles
+                if token:
+                    new_data[CONF_TOKEN] = token
+                if working_endpoint:
+                    new_data["working_endpoint"] = working_endpoint
 
-            self.hass.config_entries.async_update_entry(
-                self._entry, data=new_data, options=new_options
-            )
-            await self.hass.config_entries.async_reload(self._entry.entry_id)
-            return self.async_create_entry(title="", data={})
+                new_options = {
+                    **self._entry.options,
+                    CONF_POLL_INTERVAL: poll_interval,
+                    CONF_RECOVERY_COOLDOWN: recovery_cooldown,
+                    CONF_INVERT_LIGHT_TEMPERATURE: invert_temp,
+                    CONF_EXPOSE_SETTABLE_TEXT: expose_text,
+                    CONF_EXPOSE_READONLY_STRINGS: expose_readonly_strings,
+                }
+                if existing_use_titles is not None or use_titles:
+                    new_options[CONF_USE_CAPABILITY_TITLES] = use_titles
+
+                self.hass.config_entries.async_update_entry(
+                    self._entry, data=new_data, options=new_options
+                )
+                await self.hass.config_entries.async_reload(self._entry.entry_id)
+                return self.async_create_entry(title="", data={})
 
         defaults = {
             host_label: self._entry.data.get(CONF_HOST, ""),
@@ -2218,6 +2251,9 @@ class HomeyOptionsFlowHandler(config_entries.OptionsFlow):
         }
         if defaults[expose_text_label]:
             defaults[expose_readonly_strings_label] = False
+        if user_input is not None and errors:
+            defaults[host_label] = user_input.get(host_label, defaults[host_label])
+            defaults[token_label] = user_input.get(token_label, "")
         options_schema = vol.Schema(
             {
                 vol.Required(host_label, default=defaults[host_label]): str,
@@ -2251,7 +2287,7 @@ class HomeyOptionsFlowHandler(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(
-            step_id="settings", data_schema=options_schema, errors={}
+            step_id="settings", data_schema=options_schema, errors=errors
         )
 
     async def async_step_device_management(

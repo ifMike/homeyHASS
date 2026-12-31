@@ -27,8 +27,10 @@ from .const import (
     API_SCENES,
     API_MOODS,
     API_LOGIC_VARIABLES,
+    API_SCHEDULES,
 )
 from .permissions import PermissionChecker
+from .schedules import normalize_schedules
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,6 +81,8 @@ class HomeyAPI:
         self.scenes: dict[str, dict[str, Any]] = {}  # Scenes
         self.moods: dict[str, dict[str, Any]] = {}  # Moods
         self.logic_variables: dict[str, dict[str, Any]] = {}  # Logic variables
+        self.schedules: dict[str, dict[str, Any]] = {}  # Homey Schedules
+        self.schedules_permission_missing = False
         self._listeners: list[Callable[[str, dict[str, Any]], None]] = []
         self._sio_connected: bool = False
         self._sio_reconnect_task: asyncio.Task | None = None
@@ -1047,6 +1051,115 @@ class HomeyAPI:
         else:
             _LOGGER.debug("Moods endpoint not available - moods may not be supported or configured on this Homey")
         return {}
+
+    async def get_schedules(self) -> dict[str, dict[str, Any]]:
+        """Get Homey Schedules.
+
+        Schedules need firmware 13.6.0 or later. Older Homeys return 404, and
+        that is treated as "no schedules" so the rest of setup continues.
+        """
+        if not self.session:
+            return {}
+
+        endpoints_to_try = [
+            API_SCHEDULES,
+            f"{API_SCHEDULES}/",
+        ]
+
+        auth_error_count = 0
+        self.schedules_permission_missing = False
+        for endpoint in endpoints_to_try:
+            try:
+                async with self.session.get(f"{self.host}{endpoint}") as response:
+                    if response.status == 200:
+                        self.schedules_permission_missing = False
+                        self.schedules = normalize_schedules(await response.json())
+                        if not self.schedules:
+                            _LOGGER.debug("Schedules endpoint returned empty result")
+                        else:
+                            _LOGGER.info(
+                                "Successfully retrieved %d schedules using endpoint: %s",
+                                len(self.schedules),
+                                endpoint,
+                            )
+                        return self.schedules
+                    if response.status == 404:
+                        _LOGGER.debug("Schedules endpoint %s not found, trying next...", endpoint)
+                        continue
+                    if response.status in (401, 403):
+                        auth_error_count += 1
+                        PermissionChecker.check_permission(
+                            response.status, "schedules", "read", "get_schedules"
+                        )
+                        continue
+                    _LOGGER.debug("Failed to get schedules from %s: %s", endpoint, response.status)
+            except Exception as err:
+                _LOGGER.debug("Error getting schedules from %s: %s", endpoint, err)
+                continue
+
+        self.schedules = {}
+        if auth_error_count > 0:
+            self.schedules_permission_missing = True
+            PermissionChecker.log_missing_permission(
+                "schedules",
+                "read",
+                "Schedule switches will not be created. You won't be able to turn Homey Schedules on or off from Home Assistant.",
+            )
+        else:
+            _LOGGER.debug(
+                "Schedules endpoint not available - Schedules need Homey firmware 13.6.0 or later"
+            )
+        return {}
+
+    async def set_schedule_enabled(self, schedule_id: str, enabled: bool) -> bool:
+        """Enable or disable a Homey Schedule."""
+        if not self.session or not schedule_id:
+            return False
+
+        endpoints_to_try = [
+            f"{API_SCHEDULES}/{quote(schedule_id, safe='')}",
+            f"{API_SCHEDULES}/{quote(schedule_id, safe='')}/",
+        ]
+        payload = {"enabled": enabled}
+        auth_error_count = 0
+
+        for endpoint in endpoints_to_try:
+            try:
+                async with self.session.put(f"{self.host}{endpoint}", json=payload) as response:
+                    if response.status in (200, 204):
+                        cached = self.schedules.get(schedule_id)
+                        if isinstance(cached, dict):
+                            cached["enabled"] = enabled
+                        _LOGGER.debug(
+                            "Successfully set schedule %s enabled=%s", schedule_id, enabled
+                        )
+                        return True
+                    if response.status in (401, 403):
+                        auth_error_count += 1
+                        PermissionChecker.check_permission(
+                            response.status,
+                            "schedules",
+                            "write",
+                            f"set_schedule_enabled({schedule_id})",
+                        )
+                        continue
+                    _LOGGER.debug(
+                        "Schedule update endpoint %s returned status %s",
+                        endpoint,
+                        response.status,
+                    )
+            except Exception as err:
+                _LOGGER.debug("Error updating schedule %s via %s: %s", schedule_id, endpoint, err)
+                continue
+
+        if auth_error_count > 0:
+            PermissionChecker.log_missing_permission(
+                "schedules",
+                "write",
+                "The Homey Schedule could not be turned on or off from Home Assistant.",
+            )
+        _LOGGER.error("Failed to set schedule %s enabled=%s", schedule_id, enabled)
+        return False
 
     async def get_logic_variables(self) -> dict[str, dict[str, Any]]:
         """Get all logic variables from Homey."""
